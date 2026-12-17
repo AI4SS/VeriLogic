@@ -1,0 +1,25 @@
+# Ignore everything not explicitly part of this source release.
+*
+!/.gitattributes
+!/.gitignore
+!/LICENSE
+!/README.md
+!/assets/
+!/assets/pipeline.png
+!/audit.py
+!/core.py
+!/grounding.py
+!/pipeline.py
+!/prepare_corpus.py
+!/prepare_native.py
+!/refinement.py
+!/reload_native.py
+!/requirements.txt
+!/run_swift.py
+!/run_swift.sh
+!/split_source.py
+!/task.py
+!/teacher_sft.py
+!/train.py
+!/verify.py
+!/warmstart.py
