@@ -1,97 +1,114 @@
-# 🧩 VeriLogic: Reinforcement Learning over Verifiable Logical Reasoning Traces
+# VeriLogic: Reinforcement Learning over Verifiable Logical Reasoning Traces
 
 <p align="center">
-  <a href="https://arxiv.org/abs/2611.29147"><img src="https://img.shields.io/badge/arXiv-2611.29147-b31b1b?style=flat-square" alt="arXiv:2611.29147"></a>
-  <a href="https://github.com/AI4SS"><img src="https://img.shields.io/badge/AI4SS-24292f?style=flat-square&amp;logo=github" alt="AI4SS"></a>
-  <a href="https://github.com/modelscope/ms-swift"><img src="https://img.shields.io/badge/Training-ms--swift-2563eb?style=flat-square" alt="Training: ms-swift"></a>
-  <a href="verify.py"><img src="https://img.shields.io/badge/Verifier-Lean%204-087f8c?style=flat-square" alt="Verifier: Lean 4"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16803c?style=flat-square" alt="License: MIT"></a>
+  <a href="https://arxiv.org/abs/2611.29147">
+    <img src="https://img.shields.io/badge/arXiv-2611.29147-b31b1b?style=flat-square" alt="arXiv">
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="MIT License">
+  </a>
 </p>
 
-## 🌟 Overview
+![Pipeline Overview](assets/pipeline.png)
 
-A correct answer can hide an invalid proof. **VeriLogic** asks a model to consider three possibilities: the premises imply a claim, imply its negation, or leave it undecided. Lean 4 checks the submitted proofs, and PSAR-GRPO assigns feedback to the path that produced each one.
+This repository contains the official implementation of [**VeriLogic: Reinforcement Learning over Verifiable Logical Reasoning Traces**](https://ai4ss.github.io/VeriLogic/).
 
-[![VeriLogic pipeline: grounding a problem in Lean 4, optimizing three reasoning paths with PSAR-GRPO and repairing proofs using verifier feedback](assets/pipeline.png)](assets/pipeline.png)
+> **Abstract** — A correct answer can hide a flawed proof. VeriLogic uses Lean 4 to check intermediate proofs and rewards each reasoning path separately. At inference time, the model uses Lean's feedback to repair failed proofs.
 
-*[Figure 2](https://arxiv.org/pdf/2611.29147#page=4). Grounding, path-specific optimization and verifier-guided refinement share the same formal premises and query.*
+---
 
-## ✨ Highlights
+## ✨ Highlight
 
-- **Grounding:** translate the problem into Lean declarations and a query. True and False examples require a Lean-accepted proof matching the annotation. Unknown examples require only a valid formalization.
-- **Optimization:** normalize rewards separately for the positive, negative and unknown paths. Each path's tokens receive its local advantage in addition to the response-level advantage.
-- **Refinement:** repair a failed proof using Lean diagnostics while keeping the premises and goal fixed. Failure to prove a claim does not by itself imply Unknown.
+VeriLogic outperforms the strongest baseline for each model in average accuracy across six benchmarks.
 
-**Paper results** ([Table 1](https://arxiv.org/pdf/2611.29147#page=7)). Mean accuracy across MultiLogic, ProofWriter, FOLIO, ProverQA, LogiQA and e-SNLI on Lean-formalized inputs. Gains are in percentage points, computed before rounding.
+- **+1.83** percentage points on **Qwen3-8B**
+- **+6.39** percentage points on **Qwen3-4B**
+- **+5.00** percentage points on **Llama-3.1-8B**
 
-| Backbone | Strongest reported baseline | VeriLogic | Gain |
-| :--- | :--- | ---: | ---: |
-| Qwen3-8B | LogicReward · 94.70% | **96.53%** | +1.83 |
-| Qwen3-4B | LPT · 84.06% | **90.44%** | +6.39 |
-| Llama-3.1-8B | LogicReward · 62.39% | **67.39%** | +5.00 |
+---
 
-**Without test-time repair** ([Figure 3](https://arxiv.org/pdf/2611.29147#page=7)), PSAR-GRPO improves Qwen3-8B accuracy from 92.70% to **93.67%** compared with global GRPO on the same formalized inputs.
+## 🗓️ Timeline
+
+- **[2026-12-17]** We released the training and inference code.
+- **[2026-11-22]** We submitted the paper to [arXiv](https://arxiv.org/abs/2611.29147).
+
+---
 
 ## 📂 Project Structure
 
-| Entry point | Purpose |
-| :--- | :--- |
-| [grounding.py](grounding.py) · [audit.py](audit.py) | Formalize problems, check retention and sample records for human review. |
-| [teacher_sft.py](teacher_sft.py) · [warmstart.py](warmstart.py) | Generate and verify three-path demonstrations, then fine-tune the student. |
-| [task.py](task.py) · [core.py](core.py) · [run_swift.py](run_swift.py) | Score paths and integrate token-level advantages into ms-swift. |
-| [refinement.py](refinement.py) · [verify.py](verify.py) | Select a proof direction, run Lean and handle repairs or fallback predictions. |
+- [`pipeline.py`](pipeline.py) — Data preparation, demonstration generation and inference.
+- [`warmstart.py`](warmstart.py) — Supervised fine-tuning.
+- [`run_swift.sh`](run_swift.sh) — PSAR-GRPO training with ms-swift.
+- [`verify.py`](verify.py) and [`refinement.py`](refinement.py) — Lean 4 proof checking and repair.
+
+---
 
 ## 🚀 Usage
 
-### 1️⃣ Set up the environment
+### 1️⃣ Preparation
 
-Use CUDA and Lean 4.27.0. Set `LEAN_BIN` if Lean is not on your path. Use one visible GPU for generation and SFT, and two for the `paper` RL profile (`paper-single` for one GPU).
+#### Environment Setup
+
+Our RL training configuration requires **2 × NVIDIA H100 GPUs**.
+
+Install CUDA and Lean 4.27.0. Run the commands below from the repository root.
 
 ```bash
+cd code
 pip install -r requirements.txt
-"${LEAN_BIN:-lean}" --version
 ```
 
-### 2️⃣ Formalize the data
+#### Data Preparation
 
-Supply JSONL splits with `dataset`, `context`, `question` and `gold` (`True`, `False` or `Unknown`). Set `WORK` to a new output directory and `FORMALIZER` to a local model. For original LogiQA and MultiLogic labels, add `--normalize` to both commands.
+Prepare training and test JSONL files with `dataset`, `context`, `question` and `gold` (`True`, `False` or `Unknown`). Replace the example paths with your local paths.
 
 ```bash
-mkdir -p "$WORK"
-python pipeline.py ground --model "$FORMALIZER" --device cuda \
-  --input "$RAW_TRAIN" --output "$WORK/train-audit.jsonl" \
-  --train-output "$WORK/train.jsonl"
-python pipeline.py ground --model "$FORMALIZER" --device cuda \
-  --input "$RAW_TEST" --output "$WORK/test.jsonl"
+export CUDA_VISIBLE_DEVICES=0
+mkdir work
+
+python pipeline.py ground --model models/formalizer --device cuda \
+    --input data/train.jsonl --output work/audit.jsonl --train-output work/train.jsonl
+
+python pipeline.py ground --model models/formalizer --device cuda \
+    --input data/test.jsonl --output work/test.jsonl
 ```
 
-### 3️⃣ Generate demonstrations and train
+For the original LogiQA and MultiLogic labels, add `--normalize` to both commands.
 
-Set `TEACHER` and `BASE` to the teacher and student model directories. The teacher writes all three explanations and verdicts, any required proof and the final label without seeing the reference answer. Set `SFT_STEPS` to the warm-start budget.
+### 2️⃣ Run
+
+#### Supervised Fine-Tuning
 
 ```bash
-python pipeline.py sft --model "$TEACHER" --device cuda \
-  --input "$WORK/train.jsonl" --output "$WORK/sft.jsonl"
-export MODEL="$WORK/merged" TRAIN="$WORK/train.jsonl" OUT="$WORK/rl"
-python warmstart.py --model "$BASE" --data "$WORK/sft.jsonl" \
-  --out "$MODEL" --steps "$SFT_STEPS"
-PROFILE=paper bash run_swift.sh
+python pipeline.py sft --model models/teacher --device cuda \
+    --input work/train.jsonl --output work/sft.jsonl
+
+python warmstart.py --model models/qwen3 --data work/sft.jsonl --out work/merged
 ```
 
-### 4️⃣ Run inference
-
-Set `CKPT` to the saved adapter directory under `OUT`. The predictions include the selected action, verification attempts and final decision.
+#### Reinforcement Learning
 
 ```bash
-python pipeline.py infer --model "$MODEL" --adapter "$CKPT" --device cuda \
-  --input "$WORK/test.jsonl" --output "$WORK/predictions.jsonl" --repairs 3
+CUDA_VISIBLE_DEVICES=0,1 PROFILE=paper MODEL=work/merged \
+    TRAIN=work/train.jsonl OUT=work/rl bash run_swift.sh
 ```
 
-For the matched comparison, train a second adapter with `PSAR_LOCAL_WEIGHT=0` in a separate output directory. Run both adapters with `--repairs 0` and identical decoding settings.
+### 3️⃣ Evaluation
+
+#### Inference
+
+Set `CKPT` to the saved adapter directory under `work/rl/`.
+
+```bash
+CKPT=work/rl/path/to/checkpoint
+CUDA_VISIBLE_DEVICES=0 python pipeline.py infer --device cuda \
+    --model work/merged --adapter "$CKPT" \
+    --input work/test.jsonl --output work/predictions.jsonl
+```
+
+---
 
 ## 📖 Citation
-
-If you use VeriLogic in your research, please cite the [paper](https://arxiv.org/abs/2611.29147).
 
 ```bibtex
 @misc{chen2026verilogic,
@@ -105,6 +122,8 @@ If you use VeriLogic in your research, please cite the [paper](https://arxiv.org
 }
 ```
 
+---
+
 ## 📜 License
 
-[MIT](LICENSE).
+This project is licensed under the [MIT License](LICENSE).
